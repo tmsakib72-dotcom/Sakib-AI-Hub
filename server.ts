@@ -165,45 +165,61 @@ Keep responses warm but practical
                  { text: enhancedText }
                ];
             }
-          } catch (e) {
-            console.error("Prompt enhancement failed, falling back to original", e);
+          } catch (e: any) {
+            console.log("Prompt enhancement failed with Gemini 2.5 Flash, falling back to Gemini 1.5 Flash...");
+            try {
+              const promptEngineerFallback = await ai.models.generateContent({
+                model: "gemini-1.5-flash",
+                contents: [{ role: 'user', parts: lastMessage.parts }],
+                config: {
+                  systemInstruction: "You are an expert AI Prompt Engineer. Rewrite the user's prompt to be incredibly detailed, clear, and structured, turning it into a 'master prompt' that will yield the best possible response from a highly capable study agent AI. Output ONLY the rewritten prompt without any meta-commentary, markdown formatting blocks, or 'Here is the prompt:'."
+                }
+              });
+              const enhancedText = promptEngineerFallback.text || "";
+              if (enhancedText.length > 5) {
+                formattedContents[lastMessageIndex].parts = [{ text: enhancedText }];
+              }
+            } catch (fallbackErr: any) {
+              console.error("Enhancement fallback also failed, proceeding with original prompt.", fallbackErr?.message || fallbackErr?.toString() || "");
+            }
           }
         }
       }
 
       let response;
       try {
-        const tools: any = [
-          {
-            functionDeclarations: [
-              {
-                name: "addDailyTask",
-                description: "Add a new task to the user's daily task list.",
-                parameters: {
-                  type: "OBJECT",
-                  properties: {
-                    title: { type: "STRING", description: "The title of the task to add" }
-                  },
-                  required: ["title"]
-                }
-              },
-              {
-                name: "saveNote",
-                description: "Save a quick note for the user.",
-                parameters: {
-                  type: "OBJECT",
-                  properties: {
-                    content: { type: "STRING", description: "The content of the note to save" }
-                  },
-                  required: ["content"]
-                }
-              }
-            ]
-          }
-        ];
-
+        let tools: any[];
         if (useCodeExecution) {
-          tools.push({ codeExecution: {} });
+          tools = [{ codeExecution: {} }];
+        } else {
+          tools = [
+            {
+              functionDeclarations: [
+                {
+                  name: "addDailyTask",
+                  description: "Add a new task to the user's daily task list.",
+                  parameters: {
+                    type: "OBJECT",
+                    properties: {
+                      title: { type: "STRING", description: "The title of the task to add" }
+                    },
+                    required: ["title"]
+                  }
+                },
+                {
+                  name: "saveNote",
+                  description: "Save a quick note for the user.",
+                  parameters: {
+                    type: "OBJECT",
+                    properties: {
+                      content: { type: "STRING", description: "The content of the note to save" }
+                    },
+                    required: ["content"]
+                  }
+                }
+              ]
+            }
+          ];
         }
 
         response = await ai.models.generateContent({
@@ -219,36 +235,39 @@ Keep responses warm but practical
         if (errorMsg.includes("503") || errorMsg.includes("high demand") || errorMsg.includes("UNAVAILABLE") || errorMsg.includes("429") || errorMsg.includes("quota") || errorMsg.includes("RESOURCE_EXHAUSTED")) {
           console.log("Gemini 3 Flash Preview unavailable or quota exceeded, falling back to Gemini 2.5 Flash...");
           try {
-            const tools: any = [
-              {
-                functionDeclarations: [
-                  {
-                    name: "addDailyTask",
-                    description: "Add a new task to the user's daily task list.",
-                    parameters: {
-                      type: "OBJECT",
-                      properties: {
-                        title: { type: "STRING", description: "The title of the task to add" }
-                      },
-                      required: ["title"]
+            let tools: any[];
+            if (useCodeExecution) {
+              tools = [{ codeExecution: {} }];
+            } else {
+              tools = [
+                {
+                  functionDeclarations: [
+                    {
+                      name: "addDailyTask",
+                      description: "Add a new task to the user's daily task list.",
+                      parameters: {
+                        type: "OBJECT",
+                        properties: {
+                          title: { type: "STRING", description: "The title of the task to add" }
+                        },
+                        required: ["title"]
+                      }
+                    },
+                    {
+                      name: "saveNote",
+                      description: "Save a quick note for the user.",
+                      parameters: {
+                        type: "OBJECT",
+                        properties: {
+                          content: { type: "STRING", description: "The content of the note to save" }
+                        },
+                        required: ["content"]
+                      }
                     }
-                  },
-                  {
-                    name: "saveNote",
-                    description: "Save a quick note for the user.",
-                    parameters: {
-                      type: "OBJECT",
-                      properties: {
-                        content: { type: "STRING", description: "The content of the note to save" }
-                      },
-                      required: ["content"]
-                    }
-                  }
-                ]
-              }
-            ];
-            
-            if (useCodeExecution) tools.push({ codeExecution: {} });
+                  ]
+                }
+              ];
+            }
             
             response = await ai.models.generateContent({
               model: "gemini-2.5-flash",
@@ -260,39 +279,42 @@ Keep responses warm but practical
             });
           } catch (gemini25Error: any) {
             const errorMsg25 = gemini25Error?.message || gemini25Error?.toString() || "";
-            if (errorMsg25.includes("429") || errorMsg25.includes("quota") || errorMsg25.includes("RESOURCE_EXHAUSTED")) {
-               console.log("Gemini 2.5 Flash quota exceeded, falling back to Gemini 1.5 Flash...");
-               const tools: any = [
-                 {
-                   functionDeclarations: [
-                     {
-                       name: "addDailyTask",
-                       description: "Add a new task to the user's daily task list.",
-                       parameters: {
-                         type: "OBJECT",
-                         properties: {
-                           title: { type: "STRING", description: "The title of the task to add" }
-                         },
-                         required: ["title"]
+            if (errorMsg25.includes("503") || errorMsg25.includes("high demand") || errorMsg25.includes("UNAVAILABLE") || errorMsg25.includes("429") || errorMsg25.includes("quota") || errorMsg25.includes("RESOURCE_EXHAUSTED")) {
+               console.log("Gemini 2.5 Flash unavailable or quota exceeded, falling back to Gemini 1.5 Flash...");
+               let tools: any[];
+               if (useCodeExecution) {
+                 tools = [{ codeExecution: {} }];
+               } else {
+                 tools = [
+                   {
+                     functionDeclarations: [
+                       {
+                         name: "addDailyTask",
+                         description: "Add a new task to the user's daily task list.",
+                         parameters: {
+                           type: "OBJECT",
+                           properties: {
+                             title: { type: "STRING", description: "The title of the task to add" }
+                           },
+                           required: ["title"]
+                         }
+                       },
+                       {
+                         name: "saveNote",
+                         description: "Save a quick note for the user.",
+                         parameters: {
+                           type: "OBJECT",
+                           properties: {
+                             content: { type: "STRING", description: "The content of the note to save" }
+                           },
+                           required: ["content"]
+                         }
                        }
-                     },
-                     {
-                       name: "saveNote",
-                       description: "Save a quick note for the user.",
-                       parameters: {
-                         type: "OBJECT",
-                         properties: {
-                           content: { type: "STRING", description: "The content of the note to save" }
-                         },
-                         required: ["content"]
-                       }
-                     }
-                   ]
-                 }
-               ];
-
-               if (useCodeExecution) tools.push({ codeExecution: {} });
-
+                     ]
+                   }
+                 ];
+               }
+               
                response = await ai.models.generateContent({
                  model: "gemini-1.5-flash",
                  contents: formattedContents,

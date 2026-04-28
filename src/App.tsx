@@ -8,13 +8,20 @@ import PromptLibrary from "./components/PromptLibrary";
 import StudyTools from "./components/StudyTools";
 import SettingsModal from "./components/SettingsModal";
 import { motion, AnimatePresence } from "motion/react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { PanelLeftClose, PanelLeft, PanelRightClose, PanelRight } from "lucide-react";
 
 export default function App() {
   const [leftOpen, setLeftOpen] = useState(false);
   const [rightOpen, setRightOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(window.innerWidth >= 1024);
+
+  useEffect(() => {
+    const handleResize = () => setIsDesktop(window.innerWidth >= 1024);
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
 
   const triggerPrompt = (prompt: string) => {
     const event = new CustomEvent('trigger-prompt', { detail: prompt });
@@ -73,13 +80,13 @@ export default function App() {
         <div className="flex w-full h-[calc(100vh-80px)] overflow-hidden px-4 md:px-8 pb-4 gap-4">
           {/* Left Sidebar */}
           <AnimatePresence initial={false}>
-            {(leftOpen || window.innerWidth < 1024) && (
+            {(leftOpen || !isDesktop) && (
               <motion.aside 
-                initial={window.innerWidth >= 1024 ? { width: 0, opacity: 0 } : false}
-                animate={window.innerWidth >= 1024 ? { width: 320, opacity: 1 } : {}}
-                exit={window.innerWidth >= 1024 ? { width: 0, opacity: 0 } : {}}
+                initial={isDesktop ? { width: 0, opacity: 0 } : false}
+                animate={isDesktop ? { width: 320, opacity: 1 } : {}}
+                exit={isDesktop ? { width: 0, opacity: 0 } : {}}
                 transition={{ duration: 0.3, ease: "easeInOut" }}
-                className={`${leftOpen ? '' : ''} ${window.innerWidth < 1024 ? 'hidden' : 'flex'} flex-col overflow-hidden bg-[#09090b]/80 backdrop-blur-xl rounded-2xl border border-zinc-800/60 shadow-2xl shrink-0`}
+                className={`${leftOpen ? '' : ''} ${!isDesktop ? 'hidden' : 'flex'} flex-col overflow-hidden bg-[#09090b]/80 backdrop-blur-xl rounded-2xl border border-zinc-800/60 shadow-2xl shrink-0`}
               >
                 <div className="flex-grow overflow-y-auto w-[320px] p-5 space-y-6 custom-scrollbar">
                   <StudyTools onExecute={triggerPrompt} isLoading={false} />
@@ -101,13 +108,13 @@ export default function App() {
 
           {/* Right Sidebar */}
           <AnimatePresence initial={false}>
-            {(rightOpen || window.innerWidth < 1024) && (
+            {(rightOpen || !isDesktop) && (
               <motion.aside 
-                initial={window.innerWidth >= 1024 ? { width: 0, opacity: 0 } : false}
-                animate={window.innerWidth >= 1024 ? { width: 320, opacity: 1 } : {}}
-                exit={window.innerWidth >= 1024 ? { width: 0, opacity: 0 } : {}}
+                initial={isDesktop ? { width: 0, opacity: 0 } : false}
+                animate={isDesktop ? { width: 320, opacity: 1 } : {}}
+                exit={isDesktop ? { width: 0, opacity: 0 } : {}}
                 transition={{ duration: 0.3, ease: "easeInOut" }}
-                className={`${rightOpen ? '' : ''} ${window.innerWidth < 1024 ? 'hidden' : 'flex'} flex-col overflow-hidden bg-[#09090b]/80 backdrop-blur-xl rounded-2xl border border-zinc-800/60 shadow-2xl shrink-0`}
+                className={`${rightOpen ? '' : ''} ${!isDesktop ? 'hidden' : 'flex'} flex-col overflow-hidden bg-[#09090b]/80 backdrop-blur-xl rounded-2xl border border-zinc-800/60 shadow-2xl shrink-0`}
               >
                 <div className="flex-grow overflow-y-auto w-[320px] p-5 space-y-6 custom-scrollbar">
                   <UsageTracker />

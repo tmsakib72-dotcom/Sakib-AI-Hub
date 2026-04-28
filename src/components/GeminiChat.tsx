@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { 
   Send, 
@@ -25,6 +25,7 @@ import {
   ArrowRight,
   Mic,
   MicOff,
+  AudioLines,
   Download,
   Command,
   FileText,
@@ -40,6 +41,7 @@ import {
 } from "lucide-react";
 import axios from "axios";
 import ReactMarkdown from "react-markdown";
+import { Virtuoso } from "react-virtuoso";
 import remarkGfm from "remark-gfm";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { oneDark } from "react-syntax-highlighter/dist/esm/styles/prism";
@@ -194,6 +196,74 @@ function ExpandableMarkdown({ content, markdownComponents }: ExpandableMarkdownP
   );
 }
 
+const MessageItem = React.memo(({ msg, activePersona, markdownComponents }: { msg: ChatMessage, activePersona: any, markdownComponents: any }) => {
+  return (
+    <div
+      className={`flex gap-4 w-full ${msg.role === 'user' ? 'justify-end' : 'justify-start'} py-4`}
+    >
+      {msg.role !== 'user' && (
+        <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 border bg-zinc-900 outline outline-4 outline-[#09090b]/40 border-zinc-700 text-indigo-400 mt-2 shadow-sm relative z-10">
+          {activePersona?.icon || <Bot className="w-4 h-4" />}
+        </div>
+      )}
+      
+      <div className={`flex flex-col max-w-[85%] ${msg.role === 'user' ? 'items-end' : 'items-start w-full'}`}>
+            {msg.role === 'user' && msg.images && msg.images.length > 0 && (
+              <div className="flex flex-wrap justify-end gap-2 mb-2">
+                {msg.images.map((img: string, idx: number) => (
+                  <img key={idx} src={img} alt="Attachment" className="max-w-[280px] max-h-[280px] w-auto h-auto object-cover rounded-2xl border border-zinc-700/50 shadow-sm" />
+                ))}
+              </div>
+            )}
+
+          <div className={`text-[15px] leading-relaxed max-w-none shadow-sm ${
+            msg.role === 'user' 
+            ? (msg.content ? 'bg-zinc-800/80 text-zinc-100 rounded-3xl py-3 px-5 border border-zinc-700/50 shadow-md' : '')
+            : 'bg-transparent text-zinc-300 w-full prose prose-invert prose-p:leading-loose prose-pre:bg-zinc-900 prose-pre:border prose-pre:border-zinc-800 pt-2'
+          }`}>
+            {msg.role !== 'user' && msg.images && msg.images.length > 0 && (
+              <div className="flex flex-wrap gap-2 mb-3">
+                {msg.images.map((img: string, idx: number) => (
+                  <img key={idx} src={img} alt="Attachment" className="max-w-[200px] h-auto object-cover rounded-xl border border-zinc-700/50" />
+                ))}
+              </div>
+            )}
+            
+            {msg.role === 'user' ? (
+              <div className="whitespace-pre-wrap">{msg.content}</div>
+            ) : (
+              <ExpandableMarkdown 
+                content={msg.content} 
+                markdownComponents={markdownComponents} 
+              />
+            )}
+
+            {msg.model && msg.role !== 'user' && (
+              <div className="mt-4 pt-3 flex flex-col md:flex-row items-start md:items-center justify-between border-t border-zinc-800/50">
+                 {msg.usage ? (
+                   <div className="flex gap-3 text-[9px] font-mono text-zinc-500 uppercase tracking-widest mb-2 md:mb-0">
+                      <span className="flex items-center gap-1"><Cpu className="w-3 h-3" /> P: {msg.usage.prompt}</span>
+                      <span className="flex items-center gap-1"><Terminal className="w-3 h-3" /> C: {msg.usage.completion}</span>
+                      <span className="text-zinc-400 font-bold ml-2">TOTAL: {msg.usage.total}</span>
+                   </div>
+                 ) : <div />}
+                 <div className="flex gap-2">
+                    <button 
+                      onClick={() => navigator.clipboard.writeText(msg.content)}
+                      className="text-zinc-500 hover:text-white flex items-center justify-center w-8 h-8 rounded-md hover:bg-zinc-800 transition-colors bg-zinc-900 border border-zinc-800"
+                      title="Copy"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                    </button>
+                 </div>
+              </div>
+            )}
+          </div>
+      </div>
+    </div>
+  );
+});
+
 interface GeminiChatProps {
   leftOpen?: boolean;
   setLeftOpen?: React.Dispatch<React.SetStateAction<boolean>>;
@@ -227,6 +297,7 @@ export default function GeminiChat({ leftOpen, setLeftOpen, rightOpen, setRightO
   const [showKey, setShowKey] = useState(false);
   const [showPersonas, setShowPersonas] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [isAutoNotesMode, setIsAutoNotesMode] = useState(false);
   const [testResultMessage, setTestResultMessage] = useState("");
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [useCodeExecution, setUseCodeExecution] = useState(() => localStorage.getItem("use_code_execution") === "true");
@@ -249,7 +320,7 @@ export default function GeminiChat({ leftOpen, setLeftOpen, rightOpen, setRightO
     };
     window.addEventListener('trigger-prompt', handleTriggerPrompt);
     return () => window.removeEventListener('trigger-prompt', handleTriggerPrompt);
-  }, [apiKey, isLoading, history, model, persona, useCodeExecution, enhancePrompt]); // Dependencies to ensure handleSubmit has latest state
+  }, [apiKey, isLoading, history, model, persona, useCodeExecution, enhancePrompt, queryImages]);
 
   useEffect(() => {
     safeSetItem("use_code_execution", useCodeExecution.toString());
@@ -262,7 +333,7 @@ export default function GeminiChat({ leftOpen, setLeftOpen, rightOpen, setRightO
   useEffect(() => {
     safeSetItem("chat_history", JSON.stringify(history));
     safeSetItem("token_usage", usage.toString());
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    scrollToBottom();
     
     if (history.length > 0) {
       let idToUse = currentSessionId;
@@ -299,16 +370,17 @@ export default function GeminiChat({ leftOpen, setLeftOpen, rightOpen, setRightO
     }
   }, [history, usage, currentSessionId]);
 
+  const virtuosoRef = useRef<any>(null);
+
   const scrollToBottom = () => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (virtuosoRef.current && history.length > 0) {
+      virtuosoRef.current.scrollToIndex({ index: history.length - 1, align: "end", behavior: "smooth" });
+    } else {
+      chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
   };
 
-  const handleScroll = () => {
-    if (!chatContainerRef.current) return;
-    const { scrollTop, scrollHeight, clientHeight } = chatContainerRef.current;
-    const isAtBottom = scrollHeight - scrollTop - clientHeight < 50;
-    setShowScrollBottom(!isAtBottom);
-  };
+  const autoNotesTranscriptRef = useRef("");
 
   useEffect(() => {
     safeSetItem("selected_model", model);
@@ -316,32 +388,89 @@ export default function GeminiChat({ leftOpen, setLeftOpen, rightOpen, setRightO
 
   useEffect(() => {
     safeSetItem("current_query", query);
+    autoNotesTranscriptRef.current = query;
   }, [query]);
 
   useEffect(() => {
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (SpeechRecognition) {
-      recognitionRef.current = new SpeechRecognition();
-      recognitionRef.current.continuous = false;
-      recognitionRef.current.lang = 'en-US';
+      if (!recognitionRef.current) {
+        recognitionRef.current = new SpeechRecognition();
+      }
       
-      recognitionRef.current.onresult = (event: any) => {
-        const transcript = event.results[0][0].transcript;
-        setQuery(prev => prev + (prev ? " " : "") + transcript);
-        setIsListening(false);
-      };
+      if (isAutoNotesMode) {
+        recognitionRef.current.continuous = true;
+        recognitionRef.current.interimResults = true;
+        recognitionRef.current.lang = 'en-US';
+        
+        recognitionRef.current.onresult = (event: any) => {
+          let finalTranscript = '';
+          for (let i = event.resultIndex; i < event.results.length; ++i) {
+            if (event.results[i].isFinal) {
+              finalTranscript += event.results[i][0].transcript;
+            }
+          }
+          if (finalTranscript) {
+            setQuery(prev => prev + (prev ? " " : "") + finalTranscript);
+          }
+        };
+      } else {
+        recognitionRef.current.continuous = false;
+        recognitionRef.current.interimResults = false;
+        recognitionRef.current.lang = 'en-US';
+        
+        recognitionRef.current.onresult = (event: any) => {
+          const transcript = event.results[0][0].transcript;
+          setQuery(prev => prev + (prev ? " " : "") + transcript);
+          setIsListening(false);
+        };
+      }
 
-      recognitionRef.current.onend = () => setIsListening(false);
       recognitionRef.current.onerror = () => setIsListening(false);
+      recognitionRef.current.onend = () => {
+        setIsListening(false);
+        // We will handle auto-notes submission in toggleAutoNotes when stopping
+      };
     }
-  }, []);
+  }, [isAutoNotesMode]);
 
   const toggleListening = () => {
+    if (isAutoNotesMode) {
+      toggleAutoNotes();
+      return;
+    }
     if (isListening) {
       recognitionRef.current?.stop();
     } else {
       setIsListening(true);
       recognitionRef.current?.start();
+    }
+  };
+
+  const toggleAutoNotes = () => {
+    if (isAutoNotesMode && isListening) {
+      recognitionRef.current?.stop();
+      setIsAutoNotesMode(false);
+      setIsListening(false);
+      
+      const textToSubmit = autoNotesTranscriptRef.current;
+      if (textToSubmit.trim().length > 0) {
+         setQuery("");
+         autoNotesTranscriptRef.current = "";
+         setTimeout(() => {
+           // We trick handleSubmit to consume the transcribed text and attach the hidden prompt
+           const formattedPrompt = `[AUTO-NOTES DICTATION] I have dictated these messy thoughts. Please format them into structured, bulleted study notes or daily tasks using your available tools. Give me a brief response of what you saved.\n\nDictation: ${textToSubmit}`;
+           handleSubmit(formattedPrompt);
+         }, 100);
+      }
+    } else {
+      setIsAutoNotesMode(true);
+      setQuery(""); // Clear current query to start fresh Dictation
+      autoNotesTranscriptRef.current = "";
+      setTimeout(() => {
+        setIsListening(true);
+        recognitionRef.current?.start();
+      }, 50);
     }
   };
 
@@ -359,7 +488,7 @@ export default function GeminiChat({ leftOpen, setLeftOpen, rightOpen, setRightO
     a.href = url;
     a.download = `sakib-ai-session-${new Date().getTime()}.md`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const saveKey = (val: string) => {
@@ -534,18 +663,20 @@ export default function GeminiChat({ leftOpen, setLeftOpen, rightOpen, setRightO
       let responseContent = responseData.choices[0]?.message?.content || "";
       
       if (responseData.functionCalls && responseData.functionCalls.length > 0) {
-        responseData.functionCalls.forEach((call: any) => {
+        responseData.functionCalls.forEach((call: any, idx: number) => {
           if (call.name === "addDailyTask" && call.args?.title) {
             let savedTasks = [];
             try { savedTasks = JSON.parse(localStorage.getItem('sakib_daily_tasks') || "[]"); } catch {}
-            savedTasks.push({ id: Date.now().toString(), title: call.args.title, done: false });
+            savedTasks.push({ id: Date.now().toString() + '-' + idx, title: call.args.title, done: false });
             safeSetItem('sakib_daily_tasks', JSON.stringify(savedTasks));
+            window.dispatchEvent(new Event('sakib_tasks_updated'));
             responseContent += `\n\n*(Automatically added task: ${call.args.title})*`;
           } else if (call.name === "saveNote" && call.args?.content) {
-            let savedNotes = [];
-            try { savedNotes = JSON.parse(localStorage.getItem('sakib_settings_notes') || "[]"); } catch {}
-            savedNotes.unshift({ id: Date.now().toString(), content: call.args.content, createdAt: new Date().toISOString() });
-            safeSetItem('sakib_settings_notes', JSON.stringify(savedNotes));
+            let savedNotes = localStorage.getItem('sakib_notes') || "";
+            const newContent = `\n\n--- AUTO-NOTE (${new Date().toLocaleString()}) ---\n${call.args.content}`;
+            savedNotes = savedNotes ? savedNotes + newContent : newContent.trim();
+            safeSetItem('sakib_notes', savedNotes);
+            window.dispatchEvent(new Event('sakib_notes_updated'));
             responseContent += `\n\n*(Automatically saved note!)*`;
           }
         });
@@ -583,7 +714,7 @@ export default function GeminiChat({ leftOpen, setLeftOpen, rightOpen, setRightO
 
   const activePersona = PERSONAS.find(p => p.id === persona);
 
-  const markdownComponents = {
+  const markdownComponents = React.useMemo(() => ({
     code({node, inline, className, children, ...props}: any) {
       const match = /language-(\w+)/.exec(className || '');
       return !inline && match ? (
@@ -675,7 +806,7 @@ export default function GeminiChat({ leftOpen, setLeftOpen, rightOpen, setRightO
       }
       return <h2 className="text-lg font-bold mt-6 mb-4 text-zinc-100" {...props}>{children}</h2>;
     }
-  };
+  }), []);
 
   return (
     <div className="flex flex-col h-full space-y-6 relative">
@@ -814,12 +945,11 @@ export default function GeminiChat({ leftOpen, setLeftOpen, rightOpen, setRightO
       </div>
 
       {/* Chat Display */}
-      <div 
-        ref={chatContainerRef}
-        onScroll={handleScroll}
-        className="flex-grow overflow-y-auto pr-2 custom-scrollbar min-h-[450px] px-2 md:px-8 lg:px-24 pt-8"
-      >
-        {history.length === 0 ? (
+      {history.length === 0 ? (
+        <div 
+          ref={chatContainerRef}
+          className="flex-grow overflow-y-auto pr-2 custom-scrollbar min-h-[450px] px-2 md:px-8 lg:px-24 pt-8"
+        >
           <div className="h-full flex flex-col items-center justify-center pb-12">
             <motion.div 
               initial={{ scale: 0.9, opacity: 0, y: 20 }}
@@ -850,94 +980,44 @@ export default function GeminiChat({ leftOpen, setLeftOpen, rightOpen, setRightO
               ))}
             </div>
           </div>
-        ) : (
-          <div className="space-y-8 max-w-4xl mx-auto pb-8">
-            {history.map((msg, i) => (
-              <motion.div
-                key={i}
-                initial={{ opacity: 0, y: 10, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                className={`flex gap-4 w-full ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-              >
-                {msg.role !== 'user' && (
-                  <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 border bg-zinc-900 outline outline-4 outline-[#09090b]/40 border-zinc-700 text-indigo-400 mt-2 shadow-sm relative z-10">
-                    {activePersona?.icon || <Bot className="w-4 h-4" />}
-                  </div>
-                )}
-                
-                <div className={`flex flex-col max-w-[85%] ${msg.role === 'user' ? 'items-end' : 'items-start w-full'}`}>
-                      {msg.role === 'user' && msg.images && msg.images.length > 0 && (
-                        <div className="flex flex-wrap justify-end gap-2 mb-2">
-                          {msg.images.map((img, idx) => (
-                            <img key={idx} src={img} alt="Attachment" className="max-w-[280px] max-h-[280px] w-auto h-auto object-cover rounded-2xl border border-zinc-700/50 shadow-sm" />
-                          ))}
+        </div>
+      ) : (
+        <Virtuoso
+          ref={virtuosoRef}
+          data={history}
+          className="flex-grow custom-scrollbar min-h-[450px] px-2 md:px-8 lg:px-24 pt-8"
+          itemContent={(index, msg) => (
+             <div className="max-w-4xl mx-auto w-full">
+               <MessageItem key={index} msg={msg} activePersona={activePersona} markdownComponents={markdownComponents} />
+             </div>
+          )}
+          components={{
+             Footer: () => (
+               <div className="pb-8 max-w-4xl mx-auto w-full">
+                 {isLoading && (
+                   <div className="flex gap-4 w-full justify-start mt-8">
+                      <div className="p-2 rounded-full h-8 w-8 flex items-center justify-center shrink-0 border bg-zinc-900 border-zinc-800 text-zinc-400 mt-1">
+                        <Bot className="w-4 h-4" />
+                      </div>
+                      <div className="flex items-center p-2 text-zinc-400">
+                        <div className="flex gap-1">
+                          <span className="w-1.5 h-1.5 bg-zinc-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></span>
+                          <span className="w-1.5 h-1.5 bg-zinc-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></span>
+                          <span className="w-1.5 h-1.5 bg-zinc-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></span>
                         </div>
-                      )}
-
-                    <div className={`text-[15px] leading-relaxed max-w-none shadow-sm ${
-                      msg.role === 'user' 
-                      ? (msg.content ? 'bg-zinc-800/80 text-zinc-100 rounded-3xl py-3 px-5 border border-zinc-700/50 shadow-md' : '')
-                      : 'bg-transparent text-zinc-300 w-full prose prose-invert prose-p:leading-loose prose-pre:bg-zinc-900 prose-pre:border prose-pre:border-zinc-800 pt-2'
-                    }`}>
-                      {msg.role !== 'user' && msg.images && msg.images.length > 0 && (
-                        <div className="flex flex-wrap gap-2 mb-3">
-                          {msg.images.map((img, idx) => (
-                            <img key={idx} src={img} alt="Attachment" className="max-w-[200px] h-auto object-cover rounded-xl border border-zinc-700/50" />
-                          ))}
-                        </div>
-                      )}
-                      
-                      {msg.role === 'user' ? (
-                        <div className="whitespace-pre-wrap">{msg.content}</div>
-                      ) : (
-                        <ExpandableMarkdown 
-                          content={msg.content} 
-                          markdownComponents={markdownComponents} 
-                        />
-                      )}
-
-                      {msg.model && msg.role !== 'user' && (
-                        <div className="mt-4 pt-3 flex flex-col md:flex-row items-start md:items-center justify-between border-t border-zinc-800/50">
-                           {msg.usage ? (
-                             <div className="flex gap-3 text-[9px] font-mono text-zinc-500 uppercase tracking-widest mb-2 md:mb-0">
-                                <span className="flex items-center gap-1"><Cpu className="w-3 h-3" /> P: {msg.usage.prompt}</span>
-                                <span className="flex items-center gap-1"><Terminal className="w-3 h-3" /> C: {msg.usage.completion}</span>
-                                <span className="text-zinc-400 font-bold ml-2">TOTAL: {msg.usage.total}</span>
-                             </div>
-                           ) : <div />}
-                           <div className="flex gap-2">
-                              <button 
-                                onClick={() => navigator.clipboard.writeText(msg.content)}
-                                className="text-zinc-500 hover:text-white flex items-center justify-center w-8 h-8 rounded-md hover:bg-zinc-800 transition-colors bg-zinc-900 border border-zinc-800"
-                                title="Copy"
-                              >
-                                <Copy className="w-3.5 h-3.5" />
-                              </button>
-                           </div>
-                        </div>
-                      )}
-                    </div>
-                </div>
-              </motion.div>
-            ))}
-            {isLoading && (
-              <div className="flex gap-4 w-full max-w-4xl mx-auto justify-start">
-                 <div className="p-2 rounded-full h-8 w-8 flex items-center justify-center shrink-0 border bg-zinc-900 border-zinc-800 text-zinc-400 mt-1">
-                   <Bot className="w-4 h-4" />
-                 </div>
-                 <div className="flex items-center p-2 text-zinc-400">
-                   <div className="flex gap-1">
-                     <span className="w-1.5 h-1.5 bg-zinc-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></span>
-                     <span className="w-1.5 h-1.5 bg-zinc-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></span>
-                     <span className="w-1.5 h-1.5 bg-zinc-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></span>
+                      </div>
                    </div>
-                 </div>
-              </div>
-            )}
-          </div>
-        )}
-        <div ref={chatEndRef} />
-      </div>
+                 )}
+                 <div ref={chatEndRef} className="h-4" />
+               </div>
+             )
+          }}
+          atBottomStateChange={(atBottom) => {
+             setShowScrollBottom(!atBottom);
+          }}
+          followOutput="smooth"
+        />
+      )}
 
       <AnimatePresence>
         {showScrollBottom && (
@@ -1072,13 +1152,24 @@ export default function GeminiChat({ leftOpen, setLeftOpen, rightOpen, setRightO
             <button 
               onClick={toggleListening}
               className={`p-3 rounded-full transition-all flex items-center justify-center mb-0.5 ${
-                isListening 
+                isListening && !isAutoNotesMode
                 ? 'text-red-400 animate-pulse bg-red-400/10' 
                 : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
               }`}
-              title="Voice Initiation"
+              title="Voice Input"
             >
-              {isListening ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+              {isListening && !isAutoNotesMode ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+            </button>
+            <button 
+              onClick={toggleAutoNotes}
+              className={`p-3 rounded-full transition-all flex items-center justify-center mb-0.5 ${
+                isAutoNotesMode 
+                ? 'text-indigo-400 animate-pulse bg-indigo-400/10 border border-indigo-500/30' 
+                : 'text-zinc-400 hover:text-indigo-400 hover:bg-zinc-800'
+              }`}
+              title="Auto-Notes Dictation (Wispr Flow Alternative)"
+            >
+              <AudioLines className="w-5 h-5" />
             </button>
             <div className="flex-grow relative flex flex-col justify-end">
               {queryImages.length > 0 && (

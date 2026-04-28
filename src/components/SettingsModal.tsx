@@ -64,34 +64,40 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   }, [isOpen]);
 
   useEffect(() => {
-    const savedTasks = localStorage.getItem('sakib_daily_tasks');
-    if (savedTasks) {
-      try { setTasks(JSON.parse(savedTasks)); } catch { setTasks(DEFAULT_TASKS); }
-    } else {
-      setTasks(DEFAULT_TASKS);
-    }
-
-    const savedProjects = localStorage.getItem('sakib_projects');
-    if (savedProjects) {
-      try { setProjects(JSON.parse(savedProjects)); } catch {
-        setProjects([{ id: "1", name: "Neha Study Tracker", description: "Website for sister to track studies and projects.", status: "Deployed" }]);
+    const loadTasksAndProjects = () => {
+      const savedTasks = localStorage.getItem('sakib_daily_tasks');
+      if (savedTasks) {
+        try { setTasks(JSON.parse(savedTasks)); } catch { setTasks(DEFAULT_TASKS); }
+      } else {
+        setTasks(DEFAULT_TASKS);
       }
-    } else {
-      setProjects([
-        { id: "1", name: "Neha Study Tracker", description: "Website for sister to track studies and projects.", status: "Deployed" }
-      ]);
-    }
 
-    const savedNotes = localStorage.getItem('sakib_settings_notes');
-    if (savedNotes) {
-      try { setNotes(JSON.parse(savedNotes)); } catch {
-        setNotes([{ id: "1", content: "My first saved note about studying English.", createdAt: new Date().toISOString() }]);
+      const savedProjects = localStorage.getItem('sakib_projects');
+      if (savedProjects) {
+        try { setProjects(JSON.parse(savedProjects)); } catch {
+          setProjects([{ id: "1", name: "Neha Study Tracker", description: "Website for sister to track studies and projects.", status: "Deployed" }]);
+        }
+      } else {
+        setProjects([
+          { id: "1", name: "Neha Study Tracker", description: "Website for sister to track studies and projects.", status: "Deployed" }
+        ]);
       }
-    } else {
-      setNotes([
-        { id: "1", content: "My first saved note about studying English.", createdAt: new Date().toISOString() }
-      ]);
-    }
+
+      const savedNotes = localStorage.getItem('sakib_settings_notes');
+      if (savedNotes) {
+        try { setNotes(JSON.parse(savedNotes)); } catch {
+          setNotes([{ id: "1", content: "My first saved note about studying English.", createdAt: new Date().toISOString() }]);
+        }
+      } else {
+        setNotes([
+          { id: "1", content: "My first saved note about studying English.", createdAt: new Date().toISOString() }
+        ]);
+      }
+    };
+    
+    loadTasksAndProjects();
+    window.addEventListener('sakib_tasks_updated', loadTasksAndProjects);
+    return () => window.removeEventListener('sakib_tasks_updated', loadTasksAndProjects);
   }, []);
 
   const changeTheme = (newTheme: 'dark' | 'light') => {

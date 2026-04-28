@@ -9,6 +9,13 @@ export default function Notes() {
   useEffect(() => {
     const saved = localStorage.getItem('sakib_notes');
     if (saved) setNote(saved);
+
+    const handleUpdate = () => {
+      const updated = localStorage.getItem('sakib_notes');
+      if (updated) setNote(updated);
+    };
+    window.addEventListener('sakib_notes_updated', handleUpdate);
+    return () => window.removeEventListener('sakib_notes_updated', handleUpdate);
   }, []);
 
   const saveNote = () => {
