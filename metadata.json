@@ -1,0 +1,6 @@
+{
+  "name": "Sakib AI Hub 🔥",
+  "description": "Premium personal dashboard for managing AIs, prompts, and Class 8 study tools.",
+  "requestFramePermissions": ["clipboard-read", "clipboard-write", "microphone"],
+  "majorCapabilities": []
+}
